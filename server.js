@@ -22,23 +22,34 @@ const httpServer = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server: httpServer });
 
+function roomOf(req){
+  try {
+    const u = new URL(req.url, 'http://x');
+    return u.searchParams.get('room') || 'global';
+  } catch (_) { return 'global'; }
+}
+
 wss.on('connection', (ws, req) => {
   ws.isAlive = true;
   ws.id = Math.random().toString(36).slice(2, 10);
+  ws.room = roomOf(req);
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-  console.log(`[+] ${ws.id} from ${ip} (now ${wss.clients.size})`);
+  console.log(`[+] ${ws.id} from ${ip} room=${ws.room} (now ${wss.clients.size})`);
 
   ws.on('pong', () => { ws.isAlive = true; });
-  ws.on('message', data => {
-    // fan out to every other client
+  // isBinary tells us whether the sender used a text or binary frame.
+  // Forward with the same framing so downstream `message` handlers get
+  // a string (not a Blob) for JSON payloads.
+  ws.on('message', (data, isBinary) => {
     for (const other of wss.clients){
       if (other === ws) continue;
       if (other.readyState !== 1) continue;
-      try { other.send(data); } catch (_){}
+      if (other.room !== ws.room) continue;
+      try { other.send(data, { binary: isBinary }); } catch (_){}
     }
   });
   ws.on('close', () => {
-    console.log(`[-] ${ws.id} (now ${wss.clients.size - 1})`);
+    console.log(`[-] ${ws.id} room=${ws.room} (now ${wss.clients.size - 1})`);
   });
 });
 
