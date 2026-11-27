@@ -1,0 +1,32 @@
+# Deployed by .github/workflows/deploy.yml to the Hetzner swarm.
+# Traefik automatically handles the HTTP Upgrade handshake, so no extra
+# labels are needed for WebSocket.
+version: "3.9"
+
+services:
+  relay:
+    image: ${VISUALBUS_IMAGE:-ghcr.io/jakobhostdk/visualbus:latest}
+    networks:
+      - traefik-public
+    deploy:
+      replicas: 1
+      update_config:
+        parallelism: 1
+        order: start-first
+        failure_action: rollback
+      restart_policy:
+        condition: any
+        delay: 5s
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=traefik-public"
+        - "traefik.http.routers.visualbus.rule=Host(`visualbus.traeck.it`)"
+        - "traefik.http.routers.visualbus.priority=100000"
+        - "traefik.http.routers.visualbus.entrypoints=websecure"
+        - "traefik.http.routers.visualbus.tls=true"
+        - "traefik.http.routers.visualbus.tls.certresolver=cloudflare"
+        - "traefik.http.services.visualbus.loadbalancer.server.port=8080"
+
+networks:
+  traefik-public:
+    external: true
